@@ -389,8 +389,9 @@ pre.sent { white-space: pre-wrap; overflow-wrap: break-word; font: inherit; font
   <section id="p-profile" class="panel" role="tabpanel" aria-labelledby="t-profile" tabindex="-1">
     <img class="portrait" id="portrait" alt="" hidden>
     <details class="ready" id="ready"><summary>Ready-made profiles</summary>
-      <p class="help">Picking one fills in this page. Your name, your notes and your journal stay as they are.</p>
+      <p class="help">Your edits to each one are kept when you switch. Everything about you stays the same, and your notes and journal are shared.</p>
       <div id="readyList"></div></details>
+    <div class="btns" style="margin-bottom:22px"><button class="btn" type="button" id="resetBtn" hidden>Reset her to the original</button></div>
     <div class="field"><label for="f-name">Name</label>
       <input id="f-name" class="box" data-p="name" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="Mara"></div>
     <div class="field"><label for="f-age">Age</label>
@@ -801,10 +802,16 @@ function toast(text, action, fn) {
 }
 
 /* Take a copy before anything destructive, so Undo can put it all back. */
+/* What belongs to the character, as opposed to you. Each one's version is kept when you switch. */
+const HERS = ['name', 'age', 'look', 'backstory', 'traits', 'dynamic', 'style', 'sample', 'lean', 'face'];
+const hers = p => Object.fromEntries(HERS.map(k => [k, typeof p[k] === 'string' ? p[k] : '']));
+let people = store.get('people', {});
+
 function snapshot(all) {
-  const copy = JSON.stringify(all ? { log, journal, memo, profile, cfg } : { log, journal, memo });
+  const copy = JSON.stringify(all ? { log, journal, memo, profile, cfg, people } : { log, journal, memo });
   return () => {
-    ({ log, journal, memo, profile = profile, cfg = cfg } = JSON.parse(copy));
+    ({ log, journal, memo, profile = profile, cfg = cfg, people = people } = JSON.parse(copy));
+    store.set('people', people);
     saveLog(); saveJournal(); store.set('profile', profile); saveCfg();
     failure = null; openId = editId = null;
     applyTheme(); renderLog(); if (drawer.open) fillDrawer();
@@ -1736,6 +1743,7 @@ function fillDrawer() {
   $('#sent').hidden = true; $('#sentShow').setAttribute('aria-expanded', 'false'); $('#sentShow').textContent = 'Show everything that\u2019s sent';
   const face = Object.hasOwn(FACES, profile.face) ? FACES[profile.face] : '';
   $('#portrait').hidden = !face; if (face) $('#portrait').src = face;
+  fillReady();
   $('#ageMsg').textContent = '18 or older.'; $('#ready').open = !profile.name.trim();
   fillModels(); fillPass(); setTab(tab);
 }
@@ -1765,12 +1773,43 @@ $('#f-age').addEventListener('change', () => {
   if (bad) $('#f-age').value = '';
   $('#ageMsg').textContent = bad ? 'Profiles here are adults only. Enter 18 or older.' : AGE_HELP;
 });
-$('#readyList').replaceChildren(...PEOPLE.map(p => el('button', { type: 'button', onclick() {
-  const undo = snapshot(true), { note, ...them } = p;
-  profile = { ...EMPTY_PROFILE, ...them, you: profile.you, about: profile.about, likes: profile.likes, limits: profile.limits, call: profile.call };
+function keepCurrent() {
+  if (!profile.face && !profile.name.trim()) return;
+  if (!profile.face) profile.face = 'own-' + uid();
+  people[profile.face] = hers(profile);
+  store.set('people', people);
+}
+function switchTo(who, said) {
+  profile = { ...profile, ...hers(who) };
   store.set('profile', profile); failure = null; $('#ready').open = false; fillDrawer(); renderLog();
-  toast(`${p.name} is set up`, 'Undo', undo);
-} }, el('img', { src: FACES[p.face], alt: '' }), el('span', {}, `${p.name}, ${p.age}`, el('span', {}, p.note)))));
+  return said || `${who.name || 'She'} is set up`;
+}
+const presetFor = id => PEOPLE.find(p => p.face === id);
+const changed = (a, b) => HERS.some(k => (a[k] || '') !== (b[k] || ''));
+function fillReady() {
+  const rows = [...PEOPLE.map(p => ({ id: p.face, base: p })), ...Object.keys(people).filter(id => !presetFor(id)).map(id => ({ id }))];
+  $('#readyList').replaceChildren(...rows.map(({ id, base }) => {
+    const mine = id === profile.face ? profile : people[id];
+    const shown = mine || base;
+    const note = !base ? 'Your own' : mine && changed(mine, base) ? 'With your edits' : base.note;
+    return el('button', { type: 'button', onclick() {
+      const undo = snapshot(true);
+      keepCurrent();
+      toast(switchTo(people[id] || base), 'Undo', undo);
+    } }, FACES[id] ? el('img', { src: FACES[id], alt: '' }) : null,
+    el('span', {}, `${shown.name || 'Unnamed'}${shown.age ? ', ' + shown.age : ''}`, el('span', {}, note)));
+  }));
+  const original = presetFor(profile.face);
+  $('#resetBtn').hidden = !original || !changed(profile, original);
+}
+$('#ready').addEventListener('toggle', fillReady);
+$('#resetBtn').onclick = () => {
+  const original = presetFor(profile.face);
+  if (!original) return;
+  const undo = snapshot(true);
+  delete people[original.face]; store.set('people', people);
+  toast(switchTo(original, `${original.name} is back to the original`), 'Undo', undo);
+};
 document.querySelectorAll('[data-s]').forEach(n => n.addEventListener(n.type === 'range' ? 'input' : 'change', () => {
   const k = n.dataset.s;
   cfg[k] = n.type === 'checkbox' ? n.checked : typeof DEFAULTS[k] === 'number' ? Number(n.value) : n.value;
@@ -1917,7 +1956,7 @@ function fillUsage() {
 }
 let holdCover = 0;       // a share sheet or file picker isn't "leaving the app"
 $('#exportBtn').onclick = async () => {
-  const data = JSON.stringify({ app: 'field-notes', v: 1, exported: new Date().toISOString(), profile, settings: cfg, log, journal, memo, scratch: $('#scratch').value }, null, 1);
+  const data = JSON.stringify({ app: 'field-notes', v: 1, exported: new Date().toISOString(), profile, people, settings: cfg, log, journal, memo, scratch: $('#scratch').value }, null, 1);
   const d = new Date(), stampName = `field-notes-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
   const file = new File([data], stampName, { type: 'application/json' });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1940,6 +1979,7 @@ $('#importFile').onchange = async () => {
   const undo = snapshot(true);
   stopLive(true); clearTimeout(fileTimer);
   ({ log, journal, memo, profile, cfg } = next);
+  if (next.people) { people = next.people; store.set('people', people); }
   if (next.scratch) { $('#scratch').value = next.scratch; store.set('scratch', next.scratch); }
   failure = null; openId = editId = null; stick = true;
   const ok = [saveLog(), store.set('journal', journal), store.set('memo', memo), store.set('profile', profile), saveCfg()].every(Boolean);
@@ -1965,7 +2005,10 @@ function readBackup(j) {
   profile.age = adultAge(profile.age);
   for (const k in cfg) if (typeof s[k] === typeof cfg[k]) cfg[k] = s[k];
   if (!LENGTHS[cfg.length]) cfg.length = 'medium';
-  return { log, journal, profile, cfg, memo: { ...EMPTY_MEMO, seq, at: num(j.memo && j.memo.at, 0), added: num(j.memo && j.memo.added, 0), changed: num(j.memo && j.memo.changed, 0), story: str(j.memo && j.memo.story).slice(0, 1500) }, scratch: str(j.scratch) };
+  const saved = j.people && typeof j.people === 'object' ? Object.fromEntries(Object.entries(j.people)
+    .filter(([id, v]) => /^[\w-]{1,60}$/.test(id) && v && typeof v === 'object')
+    .map(([id, v]) => [id, { ...hers(v), age: adultAge(str(v.age)), face: id }])) : null;
+  return { log, journal, people: saved, profile, cfg, memo: { ...EMPTY_MEMO, seq, at: num(j.memo && j.memo.at, 0), added: num(j.memo && j.memo.added, 0), changed: num(j.memo && j.memo.changed, 0), story: str(j.memo && j.memo.story).slice(0, 1500) }, scratch: str(j.scratch) };
 }
 $('#trimBtn').onclick = () => { const undo = snapshot(); log = log.slice(-200); saveLog(); renderLog(); fillUsage(); toast('Older notes removed. The journal is unchanged.', 'Undo', () => { undo(); fillUsage(); }); };
 $('#clearBtn').onclick = () => { if (!log.length) return; const undo = snapshot(); stopLive(true); log = []; failure = null; saveLog(); renderLog(); fillUsage(); toast('Notes cleared. Profile and journal kept.', 'Undo', () => { undo(); fillUsage(); }); };
