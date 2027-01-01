@@ -268,6 +268,11 @@ select.box { appearance: none; -webkit-appearance: none; padding-right: 34px; te
 .ready { margin: 0 0 24px; border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet); }
 .ready summary { min-height: 48px; padding: 12px 14px; font-weight: 600; cursor: pointer; }
 .ready > p { padding: 0 14px 10px; margin: 0; }
+.maker #parts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 14px; }
+.maker label { display: block; font-size: 14px; color: var(--pencil); }
+.maker select { display: block; width: 100%; min-height: 44px; font-size: 16px; }
+.maker .btns { padding: 12px 14px; }
+.maker .btns .btn { display: inline-block; width: auto; border: 1px solid var(--rule); }
 .ready button { display: block; width: 100%; text-align: left; padding: 10px 14px; border-top: 1px solid var(--rule); }
 .ready button { display: flex; gap: 12px; align-items: center; }
 .ready button img { width: 56px; height: 56px; border-radius: 8px; flex: none; }
@@ -388,10 +393,14 @@ pre.sent { white-space: pre-wrap; overflow-wrap: break-word; font: inherit; font
 
   <section id="p-profile" class="panel" role="tabpanel" aria-labelledby="t-profile" tabindex="-1">
     <img class="portrait" id="portrait" alt="" hidden>
+    <details class="ready maker" id="maker"><summary>Change her face</summary>
+      <div id="parts"></div>
+      <p class="help" style="padding-top:8px">Chest tattoos show with an evening dress or tank top, shoulder tattoos with a tank top.</p>
+      <div class="btns"><button class="btn" type="button" id="shuffleBtn">Shuffle</button><button class="btn" type="button" id="origFace" hidden>Use the original portrait</button></div></details>
     <details class="ready" id="ready"><summary>Ready-made profiles</summary>
       <p class="help">Your edits to each one are kept when you switch. Everything about you stays the same, and each has her own chat and journal.</p>
       <div id="readyList"></div></details>
-    <div class="btns" style="margin-bottom:22px"><button class="btn" type="button" id="resetBtn" hidden>Reset her to the original</button></div>
+    <div class="btns" style="margin-bottom:22px"><button class="btn" type="button" id="resetBtn" hidden>Reset her to the original</button><button class="btn" type="button" id="newBtn">New character</button><button class="btn" type="button" id="removeBtn" hidden>Delete this character</button></div>
     <div class="field"><label for="f-name">Name</label>
       <input id="f-name" class="box" data-p="name" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="Mara"></div>
     <div class="field"><label for="f-age">Age</label>
@@ -585,7 +594,7 @@ const store = {
   }
 };
 const canSave = (() => { try { localStorage.getItem('fn.log'); return true; } catch { return false; } })();
-const EMPTY_PROFILE = { name: '', age: '', look: '', backstory: '', traits: '', dynamic: '', style: '', sample: '', lean: '', likes: '', limits: '', call: '', you: '', about: '', face: '' };
+const EMPTY_PROFILE = { name: '', age: '', look: '', backstory: '', traits: '', dynamic: '', style: '', sample: '', lean: '', likes: '', limits: '', call: '', you: '', about: '', face: '', build: '' };
 const adultAge = v => /^\s*\d{1,3}\s*$/.test(v) && Number(v) >= 18 ? String(Number(v)) : '';
 
 /* Original drawn headshots: adults, shoulders up, fully dressed. */
@@ -594,11 +603,19 @@ const FACES = (() => {
   const L = (d, c, w = 2, x = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`;
   const C = (x, y, r, f, e = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${e}/>`;
   const INK = '#33282a';
-  const FACE = 'M64 82C64 50 78 38 100 38S136 50 136 82C136 97 134 108 128 118C121 131 111 140 100 140S79 131 72 118C66 108 64 97 64 82Z';
+  const SHAPES = [
+    ['Oval', 'M65 82C65 50 79 38 100 38S135 50 135 82C135 98 133 109 127 121C120 133 110 143 100 143S80 133 73 121C67 109 65 98 65 82Z'],
+    ['Heart', 'M64 82C64 50 78 38 100 38S136 50 136 82C136 100 130 111 120 126C113 136 107 144 100 144S87 136 80 126C70 111 64 100 64 82Z'],
+    ['Strong jaw', 'M65 82C65 50 79 38 100 38S135 50 135 82C135 100 135 112 131 123C123 133 112 142 100 142S77 133 69 123C65 112 65 100 65 82Z'],
+    ['Long', 'M67 82C67 50 80 38 100 38S133 50 133 82C133 100 131 115 125 128C118 140 110 148 100 148S82 140 75 128C69 115 67 100 67 82Z'],
+    ['Soft', 'M64 82C64 50 78 38 100 38S136 50 136 82C136 98 136 112 128 124C120 135 112 141 100 141S80 135 72 124C64 112 64 98 64 82Z'],
+    ['High cheekbones', 'M66 80C66 50 80 38 100 38S134 50 134 80C137 92 139 98 133 110C124 127 112 144 100 144S76 127 67 110C61 98 63 92 66 80Z']
+  ];
   const stops = list => list.map(([at, c, a]) => `<stop offset="${at}" stop-color="${c}" stop-opacity="${a}"/>`).join('');
   const shapes = html => [...html.matchAll(/<path d="([^"]+)" fill="#/g)].map(m => `<path d="${m[1]}"/>`).join('')
     + [...html.matchAll(/<circle cx="(\d+)" cy="(\d+)" r="(\d+)"/g)].filter(m => +m[3] > 10).map(m => `<circle cx="${m[1]}" cy="${m[2]}" r="${m[3]}"/>`).join('');
   function draw(o) {
+    const FACE = (SHAPES[o.shape] || SHAPES[0])[1];
     const soft = (inner, blur = 3) => `<g filter="url(#b${blur})">${inner}</g>`;
     const oval = (x, y, rx, ry, c, a) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${c}" opacity="${a}"/>`;
     const strands = () => {                          // fine locks, kept inside the hair shape
@@ -610,14 +627,19 @@ const FACES = (() => {
       return out;
     };
     const locks = (html, id) => `<clipPath id="${id}">${shapes(html)}</clipPath><g clip-path="url(#${id})">${strands()}${soft(oval(86, 50, 30, 10, '#fff', .28), 6)}</g>`;
-    const eye = (x, d) => soft(oval(x, 87, 12, 7, '#3a1c1c', .2), 3)
-      + P(`M${x - 8} 90.5Q${x - 2} 84.5 ${x + 8} 89.5Q${x + 1} 95 ${x - 8} 90.5Z`, '#eee6e2')
-      + `<clipPath id="e${d}"><path d="M${x - 8} 90.5Q${x - 2} 84.5 ${x + 8} 89.5Q${x + 1} 95 ${x - 8} 90.5Z"/></clipPath><g clip-path="url(#e${d})">`
-      + C(x, 89.6, 4.1, o.iris) + C(x, 89.6, 4.1, 'url(#iris)') + C(x, 89.6, 1.8, '#0d0809') + C(x + 1.4, 88, 1, '#fff') + C(x - 1.3, 91.4, .6, '#fff', 'opacity=".6"')
-      + soft(L(`M${x - 9} 87.5Q${x} 84 ${x + 9} 87.5`, '#000', 3, 'opacity=".45"'), 1) + '</g>'
-      + L(`M${x - 8.5} 90.5Q${x - 2} 83.6 ${x + 8.5} 89.2`, INK, 1.9) + L(`M${x + d * 8} ${d > 0 ? 89 : 90}q${d * 2.4} -1 ${d * 3} -2.6`, INK, 1)
-      + L(`M${x - 7} 93Q${x} 96 ${x + 7} 92.4`, '#5a2d2a', .7, 'opacity=".35"')
-      + L(`M${x - 8} 85.6Q${x} 80.4 ${x + 8} 84.6`, '#5a2d2a', .9, 'opacity=".32"');
+    const EYES = [                     // opening shape: outer corner lift, upper lid height, lower lid depth
+      [2, 5, 3.6], [2, 3.6, 3.4], [4, 5, 3], [1, 6, 4.2]];
+    const eye = (x, d) => {
+      const [lift, up, low] = EYES[o.eyes || 0], inX = x - d * 8.5, outX = x + d * 9.5, outY = 90.5 - lift;
+      const lid = `M${inX} 91Q${x} ${90 - up * 1.7} ${outX} ${outY}`, open = `${lid}Q${x} ${90 + low * 1.5} ${inX} 91Z`;
+      return soft(oval(x + d, 85.5, 11.5, 6, o.shade || '#6b3430', .34), 3)
+        + P(open, '#e6dcd8') + `<clipPath id="e${d}"><path d="${open}"/></clipPath><g clip-path="url(#e${d})">`
+        + C(x, 89.4, 4, o.iris) + C(x, 89.4, 4, 'url(#iris)') + C(x, 89.4, 1.7, '#0d0809') + C(x + 1.3, 88, .9, '#fff')
+        + soft(L(`M${x - 10} 87Q${x} 83.5 ${x + 10} 86`, '#000', 3.2, 'opacity=".5"'), 1) + '</g>'
+        + L(lid, INK, 2.1) + L(`M${outX} ${outY}l${d * 3.4} -2.4`, INK, 1.4)
+        + L(`M${x - 7} 92.6Q${x} 95.8 ${x + 7} 92`, '#4a2422', .7, 'opacity=".45"')
+        + L(`M${x - 8} 84.4Q${x} 79.6 ${x + 9} 83`, '#5a2d2a', .9, 'opacity=".38"');
+    };
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs>`
       + `<radialGradient id="bg" cx=".4" cy=".3" r=".85">${stops([[0, '#fff', .38], [.55, '#fff', 0], [1, '#000', .45]])}</radialGradient>`
       + `<radialGradient id="skin" cx=".46" cy=".38" r=".66">${stops([[0, '#fff', .2], [.5, '#fff', 0], [.78, '#7a2e1c', .1], [1, '#4a160c', .34]])}</radialGradient>`
@@ -627,24 +649,24 @@ const FACES = (() => {
       + `<clipPath id="f"><path d="${FACE}"/></clipPath></defs>`
       + `<rect width="200" height="200" fill="${o.bg}"/><rect width="200" height="200" fill="url(#bg)"/>`
       + (o.back || '') + locks(o.back || '', 'hb')
-      + P('M85 116C86 132 84 142 78 150Q100 170 122 150C116 142 114 132 115 116Z', o.skin) + soft(oval(100, 136, 17, 9, '#3b120a', .38), 3)
+      + P('M87 118C88 134 86 143 78 150Q100 170 122 150C114 143 112 134 113 118Z', o.skin) + soft(oval(100, 136, 17, 9, '#3b120a', .38), 3)
       + P('M24 200C28 166 52 158 84 150Q100 168 116 150C148 158 172 166 176 200Z', o.top) + P('M24 200C28 166 52 158 84 150Q100 168 116 150C148 158 172 166 176 200Z', 'url(#cloth)') + (o.wear || '')
       + oval(63.5, 94, 4.5, 8.5, o.skin, 1) + oval(136.5, 94, 4.5, 8.5, o.skin, 1)
       + P(FACE, o.skin) + P(FACE, 'url(#skin)')
       + `<g clip-path="url(#f)">` + soft(oval(138, 100, 15, 40, '#4a160c', .24), 6) + soft(oval(100, 44, 34, 9, '#3b120a', .28), 6)
-        + soft(oval(79, 105, 10, 6.5, '#d4505a', .26) + oval(121, 105, 10, 6.5, '#d4505a', .22), 3)
+        + soft(L('M66 101Q75 113 88 118M134 101Q125 113 112 118', '#5a2018', 7, 'opacity=".2"'), 3) + soft(oval(78, 102, 9, 4.5, '#c4525a', .18) + oval(122, 102, 9, 4.5, '#c4525a', .16), 3)
         + soft(oval(99, 70, 16, 9, '#fff', .16) + oval(81, 100, 7, 3.5, '#fff', .14), 3) + '</g>'
       + eye(83, -1) + eye(117, 1)
       + soft(L(o.brows || 'M73 79Q82 73.5 93 77M107 77Q118 73.5 127 79', o.brow, 3.2, 'opacity=".9"'), 1)
       + L(o.brows || 'M74 78.5Q83 74 92 76.6M108 76.6Q117 74 126 78.5', o.brow, 1.2)
-      + soft(L('M104 90C104 97 105 103 108 108', '#5a2415', 3, 'opacity=".2"') + oval(100, 113, 8, 2.6, '#4a160c', .3), 1)
-      + soft(oval(99, 106.5, 3.2, 2.6, '#fff', .34) + oval(100, 98, 1.8, 7, '#fff', .18), 1)
-      + oval(95.6, 111.3, 1.9, 1.1, '#3b120a', .5) + oval(104.4, 111.3, 1.9, 1.1, '#3b120a', .5)
-      + (o.mouth || P('M87 121.5Q93 116.5 97.5 118Q100 119.4 102.5 118Q107 116.5 113 121.5Q100 123.6 87 121.5Z', o.lip)
-        + P('M87 121.5Q93 116.5 97.5 118Q100 119.4 102.5 118Q107 116.5 113 121.5Q100 123.6 87 121.5Z', '#000', 'opacity=".16"')
-        + P('M87 121.5Q100 123.6 113 121.5Q108 129.5 100 129.5T87 121.5Z', o.lip)
-        + soft(oval(101, 125.6, 6, 1.6, '#fff', .38), 1) + L('M87 121.5Q100 123.8 113 121.5', '#4a1418', 1, 'opacity=".7"')
-        + soft(oval(100, 133, 9, 2, '#4a160c', .2), 1))
+      + soft(L('M104 89C104 98 105 106 108 111', '#5a2415', 3, 'opacity=".22"') + oval(100, 115.5, 7.5, 2.4, '#4a160c', .3), 1)
+      + soft(oval(99, 109.5, 3, 2.4, '#fff', .32) + oval(100, 99, 1.6, 8, '#fff', .18), 1)
+      + oval(96, 113.8, 1.7, 1, '#3b120a', .5) + oval(104, 113.8, 1.7, 1, '#3b120a', .5)
+      + (o.mouth || P('M86 124Q92 119 97 119.6Q100 121 103 119.6Q108 119 114 124Q100 126.4 86 124Z', o.lip)
+        + P('M86 124Q92 119 97 119.6Q100 121 103 119.6Q108 119 114 124Q100 126.4 86 124Z', '#000', 'opacity=".18"')
+        + P('M86 124Q100 126.4 114 124Q108 133 100 133T86 124Z', o.lip)
+        + soft(oval(101, 129, 6.5, 1.6, '#fff', .36), 1) + L('M86 124Q100 126.6 114 124', '#3d1014', 1.1, 'opacity=".75"')
+        + soft(oval(100, 136, 9, 2, '#4a160c', .2), 1))
       + (o.face || '') + o.hair + locks(o.hair, 'hf') + (o.front || '') + '</svg>';
   }
   const set = {
@@ -666,11 +688,11 @@ const FACES = (() => {
       back: P('M54 76q0 -50 46 -50t46 50q14 40 4 78q-22 10 -34 -6h-32q-12 16 -34 6q-10 -38 4 -78z', '#77706f'),
       hair: P('M61 96q-8 -66 46 -62q38 4 33 58q-8 -30 -28 -40q-18 22 -48 24z', '#77706f') + L('M106 36q28 10 32 52M70 62q20 -8 32 -22', '#d8d5d2', 3),
       wear: L('M82 154q18 30 36 0', '#c9a45c', 2) + C(100, 180, 5, '#c9a45c'), face: L('M70 100q5 4 11 3M119 103q6 1 11 -3', '#000', 1.3, 'opacity=".2"') },
-    sol: { bg: '#8cc084', skin: '#efc6a6', iris: '#3d6b70', brow: '#9a5a2c', lip: '#b96a62', top: '#e8743b',
-      back: P('M132 44q40 4 32 52q-4 22 -22 30q12 -34 -10 -60z', '#b96a32'),
-      hair: P('M61 96q-10 -62 39 -62t39 62q-6 -28 -16 -38q-30 14 -54 8q-6 12 -8 30z', '#b96a32') + L('M63 66q37 -24 74 0', '#2f4858', 7),
-      face: [[72,101],[78,105],[84,101],[116,101],[122,105],[128,101],[97,100],[104,101]].map(a => C(...a, 1.3, '#a8683f', 'opacity=".75"')).join(''),
-      mouth: P('M85 117q15 4 30 0q-3 14 -15 14t-15 -14z', '#7c3038') + P('M87 118q13 3 26 0l-2 4q-11 2 -22 0z', '#fff') },
+    sol: { bg: '#5f8a66', skin: '#e9bd9c', iris: '#3d6b70', brow: '#8a4f28', lip: '#a84c48', top: '#b9582c', shape: 5,
+      back: P('M54 78q0 -50 46 -50t46 50q6 34 -2 60q-10 14 -26 8l-6 -20h-24l-6 20q-16 6 -26 -8q-8 -26 -2 -60z', '#a4552a'),
+      hair: P('M61 98q-10 -66 44 -62q40 4 34 60q-8 -34 -30 -44q-16 24 -46 30z', '#a4552a'),
+      front: C(63, 110, 2.6, '#d9a441') + C(137, 110, 2.6, '#d9a441'),
+      wear: L('M80 150l20 34l20 -34', '#7c3818', 5) },
     ness: { bg: '#3f6f73', skin: '#f2cdb4', iris: '#4f7c99', brow: '#5a2a24', lip: '#a83e48', top: '#2b2b30',
       back: P('M56 74q0 -48 44 -48q50 0 50 56q0 26 14 52q-10 18 -34 14q-6 -10 -6 -22h-48q0 16 -12 24q-20 2 -30 -14q20 -20 22 -62z', '#8d2f2a'),
       hair: P('M61 98q-10 -66 41 -64q44 0 37 62q-6 -34 -26 -44q-6 22 -42 30q-6 4 -10 16z', '#8d2f2a'),
@@ -688,7 +710,86 @@ const FACES = (() => {
       front: C(143, 92, 8, '#d9dde6') + C(143, 92, 3.4, '#35e0d0') + L('M148 58l10 -10', '#d9dde6', 3),
       wear: P('M80 148q20 20 40 0l8 8q-10 18 -28 10q-18 8 -28 -10z', '#f4f4f7') + C(100, 170, 5, '#35e0d0') + L('M88 136h24', '#19a7a0', 1.4) }
   };
-  return Object.fromEntries(Object.entries(set).map(([k, o]) => [k, 'data:image/svg+xml,' + encodeURIComponent(draw(o))]));
+  const url = o => 'data:image/svg+xml,' + encodeURIComponent(draw(o));
+  const HAIR = [
+    ['Long and straight', c => [P('M52 74q0 -48 48 -48t48 48l5 92q-20 10 -32 -6h-42q-12 16 -32 6z', c), P('M61 98q-8 -66 39 -62q47 -4 39 62q-4 -34 -20 -48q-10 8 -19 -10q-14 28 -34 32z', c)]],
+    ['Long waves', c => [P('M54 72q0 -46 46 -46t46 46q18 20 4 38q20 22 0 40q8 20 -18 22q-14 -2 -12 -20h-40q2 18 -12 20q-26 -2 -18 -22q-20 -18 0 -40q-14 -18 4 -38z', c), P('M61 100q-10 -68 45 -64q40 6 33 62q-2 -24 -14 -34q-8 4 -14 -14q-20 26 -44 24z', c)]],
+    ['Sleek bob', c => [P('M53 72q0 -46 47 -46t47 46l4 56q-18 10 -30 -2h-42q-12 12 -30 2z', c), P('M61 104q-8 -70 39 -68t39 68q-2 -30 -10 -46q-30 8 -58 -4q-8 16 -10 50z', c)]],
+    ['Blunt bangs', c => [P('M53 74q0 -48 47 -48t47 48l5 80q-18 10 -30 -2h-44q-12 12 -30 2z', c), P('M61 104q-8 -68 39 -68t39 68q-2 -22 -6 -36q-34 4 -66 0q-4 14 -6 36z', c)]],
+    ['Updo', c => [C(100, 30, 20, c), P('M60 98q-10 -66 40 -66t40 66q-6 -36 -22 -46q-20 6 -38 0q-16 12 -20 46z', c)]],
+    ['Pixie', c => ['', P('M60 96q-10 -62 40 -62q52 -2 40 62q-2 -22 -12 -36q-26 20 -58 14q-6 8 -10 22z', c)]],
+    ['Curls', c => [[[62,62,24],[88,38,26],[118,38,26],[142,64,24],[54,92,21],[148,94,21],[60,122,18],[142,124,18]].map(a => C(...a, c)).join(''), P('M62 82q4 -46 38 -46t38 46q-16 -26 -36 -20t-40 20z', c)]],
+    ['High ponytail', c => [P('M118 34q48 -8 44 54q-2 40 -22 58q10 -40 -4 -70z', c), P('M60 96q-10 -62 40 -62t40 62q-6 -34 -22 -44q-18 8 -36 0q-16 10 -22 44z', c)]],
+    ['Side sweep', c => [P('M54 74q0 -48 46 -48q52 0 50 60q-2 30 14 60q-18 18 -40 4l-8 -24h-36q-8 10 -22 6q-10 -26 -4 -58z', c), P('M61 98q-10 -62 39 -64q46 0 39 60q-6 -40 -34 -48q-4 24 -44 52z', c)]],
+    ['Braid', c => [P('M58 72q0 -44 42 -44t42 44l-2 30h-80z', c) + [0, 1, 2, 3, 4].map(i => P(`M${138 + (i % 2) * 6} ${98 + i * 17}q22 2 12 24q-20 -2 -12 -24z`, c, 'stroke="#0006" stroke-width="1"')).join(''), P('M61 96q-8 -62 39 -60t39 60q-8 -30 -36 -46q-14 28 -42 46z', c)]]
+  ];
+  const pick = (...list) => list;                     // [label, value] pairs
+  const PARTS = [
+    ['shape', 'Face shape', SHAPES.map(([n], i) => [n, i])],
+    ['skin', 'Skin', pick(['Porcelain', '#f5d7c3'], ['Fair', '#efc6a6'], ['Warm beige', '#e3b08c'], ['Olive', '#c99a6e'], ['Tan', '#bd8259'], ['Brown', '#9a6240'], ['Deep brown', '#7a482d'], ['Ebony', '#57321f'])],
+    ['hair', 'Hair style', HAIR.map(([n], i) => [n, i])],
+    ['tone', 'Hair color', pick(['Black', '#17131a'], ['Dark brown', '#3b2a22'], ['Chestnut', '#6a3b24'], ['Auburn', '#8d2f2a'], ['Copper', '#a4552a'], ['Honey blonde', '#b98d4e'], ['Platinum', '#cfc3ab'], ['Silver', '#8b868c'], ['Plum', '#53294f'], ['Midnight blue', '#222d52'])],
+    ['eyes', 'Eye shape', pick(['Almond', 0], ['Hooded', 1], ['Upswept', 2], ['Open', 3])],
+    ['iris', 'Eye color', pick(['Dark brown', '#2e1c12'], ['Brown', '#6a4028'], ['Hazel', '#7a6a38'], ['Green', '#4d7150'], ['Blue', '#47719c'], ['Gray', '#6d7b86'], ['Violet', '#77579a'], ['Teal', '#19928c'])],
+    ['brows', 'Brows', pick(['Soft arch', 'M74 78.5Q83 74 92 76.6M108 76.6Q117 74 126 78.5'], ['High arch', 'M73 79Q82 70 93 76M107 76Q118 70 127 79'], ['Straight', 'M73 77L93 76M107 76L127 77'], ['Sharp', 'M72 75L86 73L93 77M107 77L114 73L128 75'])],
+    ['lip', 'Lips', pick(['Natural', '#a9636a'], ['Rose', '#b4536a'], ['Classic red', '#a52432'], ['Wine', '#6f1f35'], ['Coral', '#c25d4c'], ['Nude', '#a8715f'], ['Plum', '#703052'], ['Near black', '#3a1822'])],
+    ['shade', 'Eye makeup', pick(['Soft', '#6b3430'], ['Smoky', '#1a1218'], ['Bronze', '#7a4a12'], ['Plum', '#57205a'])],
+    ['outfit', 'Outfit', pick(['Blazer', 0], ['Turtleneck', 1], ['V-neck sweater', 2], ['Collared shirt', 3], ['Leather jacket', 4], ['Evening dress', 5], ['Tank top', 6])],
+    ['top', 'Outfit color', pick(['Black', '#1c1a1f'], ['Ivory', '#e9e4da'], ['Burgundy', '#6d1f2c'], ['Navy', '#23304f'], ['Forest', '#2f4c3d'], ['Rust', '#a4512c'], ['Charcoal', '#46464e'], ['Plum', '#4c2a4e'])],
+    ['glasses', 'Glasses', pick(['None', 0], ['Round', 1], ['Cat-eye', 2])],
+    ['jewelry', 'Jewelry', pick(['None', 0], ['Studs', 1], ['Hoops', 2], ['Drops and pendant', 3])],
+    ['tattoos', 'Tattoos', pick(['None', 0], ['Neck', 1], ['Chest and shoulders', 2], ['All', 3])],
+    ['mark', 'Details', pick(['None', 0], ['Beauty mark', 1], ['Freckles', 2], ['Laugh lines', 3], ['Nose stud', 4])],
+    ['bg', 'Backdrop', pick(['Slate', '#4b5a6b'], ['Wine', '#6b2f3c'], ['Teal', '#33666a'], ['Ochre', '#a57a34'], ['Violet', '#55487a'], ['Sage', '#5f7a5e'], ['Midnight', '#1f2740'], ['Blush', '#a8696f'])]
+  ];
+  function look(n) {                                  // n: the chosen position for each part
+    const v = Object.fromEntries(PARTS.map(([k, , list], i) => [k, list[n[i]][1]]));
+    const [back, hair] = HAIR[v.hair][1](v.tone), dark = '#00000055', skin = v.skin;
+    const OPEN = P('M76 162q24 22 48 0l4 38h-56z', skin);
+    const wear = [
+      P('M84 150l16 50l16 -50q-16 18 -32 0z', '#f1ece4') + L('M84 150L74 166l12 6L100 200M116 150l10 16l-12 6L100 200', dark, 2.4),
+      P('M83 134q17 10 34 0l3 20q-20 14 -40 0z', v.top) + L('M84 142q16 9 32 0M83 150q17 10 34 0', dark, 1.4),
+      P('M80 150h40l-20 36z', skin) + L('M80 150l20 36l20 -36', dark, 4),
+      P('M88 150h24l-12 30z', skin) + P('M84 146l16 30l-22 -8zM116 146l-16 30l22 -8z', v.top) + L('M84 146l16 30l16 -30M100 176v24', dark, 2),
+      P('M84 150l16 30l16 -30q-16 18 -32 0z', '#2a2a30') + L('M84 150L68 176l18 4L100 200M116 150l16 26l-18 4L100 200', '#ffffff66', 2) + L('M104 184l4 16', '#c9c9d2', 2),
+      OPEN + L('M76 162q24 22 48 0', '#ffffff66', 3),
+      P('M24 200C28 166 52 158 84 150Q100 168 116 150C148 158 172 166 176 200Z', skin) + P('M64 156l10 -2q26 40 52 0l10 2q-4 22 6 44h-84q10 -22 6 -44z', v.top)
+    ][v.outfit];
+    const ink = '#3f6a5c';
+    /* Ink only goes where skin shows with the chosen outfit. */
+    const art = (v.tattoos & 1 && v.outfit !== 1 ? L('M91 128q-6 8 0 16q7 5 10 -2M91 136l-6 -3M91 144l-6 3', ink, 1.8) + C(93, 130, 2.4, '#a4405a') : '')
+      + (v.tattoos & 2 && v.outfit === 6 ? L('M40 192q8 -20 20 -26q-2 12 -12 14M160 192q-8 -20 -20 -26q2 12 12 14M36 200l12 -14M164 200l-12 -14', ink, 2.6) + C(56, 178, 3, '#a4405a') + C(144, 178, 3, '#a4405a') : '')
+      + (v.tattoos & 2 && (v.outfit === 5 || v.outfit === 6) ? L('M84 160q8 10 16 2q8 8 16 -2M100 162v12M95 170l5 5l5 -5', ink, 1.8) : '');
+    const gold = '#d2a54e';
+    const ears = v.jewelry === 1 ? C(63, 101, 2.4, '#eef0f5') + C(137, 101, 2.4, '#eef0f5')
+      : v.jewelry === 2 ? C(62, 108, 5, 'none', `stroke="${gold}" stroke-width="2"`) + C(138, 108, 5, 'none', `stroke="${gold}" stroke-width="2"`)
+      : v.jewelry === 3 ? L('M62 101v10M138 101v10', gold, 1.2) + C(62, 115, 3, gold) + C(138, 115, 3, gold) : '';
+    const chain = v.jewelry === 3 && v.outfit !== 1 ? L('M85 148q15 28 30 0', gold, 1.4) + C(100, 166, 3, gold) : '';
+    const face = v.mark === 1 ? C(113, 117, 1.5, '#3b1a12')
+      : v.mark === 2 ? [[73,101],[79,104],[85,101],[115,101],[121,104],[127,101],[96,101],[105,102]].map(a => C(...a, 1.1, '#8a4a28', 'opacity=".6"')).join('')
+      : v.mark === 3 ? L('M83 113q-4 8 1 15M117 113q4 8 -1 15M72 93l-5 2M128 93l5 2', '#000', 1.1, 'opacity=".22"')
+      : v.mark === 4 ? C(107, 110, 1.6, '#eef0f5') : '';
+    const frames = v.glasses === 1 ? 'M71 89a12 10 0 1 0 24 0a12 10 0 1 0 -24 0M105 89a12 10 0 1 0 24 0a12 10 0 1 0 -24 0M95 87q5 -3 10 0'
+      : v.glasses === 2 ? 'M70 84q14 -4 25 2q-2 13 -13 12q-11 0 -12 -14zM130 84q-14 -4 -25 2q2 13 13 12q11 0 12 -14zM95 87q5 -3 10 0' : '';
+    return { ...v, back, hair, brow: v.tone === '#cfc3ab' ? '#8a7558' : v.tone, wear: wear + art + chain, face,
+      front: ears + (frames ? L(frames, '#241c20', 1.8) : '') };
+  }
+  const out = Object.fromEntries(Object.entries(set).map(([k, o]) => [k, url(o)]));
+  /* A built face is saved as one number per part, such as "0.3.1". Anything out of range falls back to the first choice. */
+  const read = code => PARTS.map(([, , list], i) => { const n = parseInt(String(code).split('.')[i], 10); return n >= 0 && n < list.length ? n : 0; });
+  const cache = new Map();
+  Object.defineProperties(out, {
+    parts: { value: PARTS.map(([key, label, list]) => ({ key, label, names: list.map(x => x[0]) })) },
+    read: { value: read },
+    random: { value: () => PARTS.map(([k, , list]) => ['glasses', 'tattoos', 'mark'].includes(k) && Math.random() < .6 ? 0 : Math.floor(Math.random() * list.length)).join('.') },
+    of: { value: (who, id) => {
+      if (!who?.build) return Object.hasOwn(out, id) ? out[id] : '';
+      const code = read(who.build).join('.');
+      if (!cache.has(code)) cache.set(code, url(look(read(code))));
+      return cache.get(code);
+    } }
+  });
+  return out;
 })();
 
 /* Ready-made profiles. Applying one replaces everything about them and leaves everything about you. */
@@ -842,7 +943,7 @@ function toast(text, action, fn) {
 
 /* Take a copy before anything destructive, so Undo can put it all back. */
 /* What belongs to the character, as opposed to you. Each one's version is kept when you switch. */
-const HERS = ['name', 'age', 'look', 'backstory', 'traits', 'dynamic', 'style', 'sample', 'lean', 'face'];
+const HERS = ['name', 'age', 'look', 'backstory', 'traits', 'dynamic', 'style', 'sample', 'lean', 'face', 'build'];
 const hers = p => Object.fromEntries(HERS.map(k => [k, typeof p[k] === 'string' ? p[k] : '']));
 let people = store.get('people', {});
 
@@ -1789,12 +1890,31 @@ function fillDrawer() {
   $('#s-key').value = apiKey; $('#s-key').classList.add('masked'); $('#keyShow').textContent = 'Show'; $('#keyShow').setAttribute('aria-pressed', 'false');
   $('#s-rules').value = cfg.rules.trim() || DEFAULT_RULES;
   $('#sent').hidden = true; $('#sentShow').setAttribute('aria-expanded', 'false'); $('#sentShow').textContent = 'Show everything that\u2019s sent';
-  const face = Object.hasOwn(FACES, profile.face) ? FACES[profile.face] : '';
-  $('#portrait').hidden = !face; if (face) $('#portrait').src = face;
+  fillFace();
   fillReady();
   $('#ageMsg').textContent = '18 or older.'; $('#ready').open = !profile.name.trim();
   fillModels(); fillPass(); setTab(tab);
 }
+function fillFace() {
+  const face = FACES.of(profile, profile.face);
+  $('#portrait').hidden = !face; if (face) $('#portrait').src = face;
+  const n = FACES.read(profile.build);
+  FACES.parts.forEach((p, i) => { $('#part-' + p.key).value = n[i]; });
+  $('#origFace').hidden = !(profile.build && Object.hasOwn(FACES, profile.face));
+}
+function setBuild(code) {
+  profile.build = code;
+  if (!profile.face) profile.face = 'own-' + uid();
+  store.set('profile', profile); fillFace(); fillReady();
+}
+$('#parts').append(...FACES.parts.map(p => {
+  const pick = el('select', { id: 'part-' + p.key, className: 'box', onchange() {
+    setBuild(FACES.parts.map(q => $('#part-' + q.key).value).join('.'));
+  } }, ...p.names.map((name, i) => el('option', { value: i }, name)));
+  return el('label', {}, p.label, pick);
+}));
+$('#shuffleBtn').onclick = () => setBuild(FACES.random());
+$('#origFace').onclick = () => setBuild('');
 $('#openDrawer').onclick = () => openDrawer();
 $('#closeDrawer').onclick = () => drawer.close();
 drawer.addEventListener('click', e => { if (e.target === drawer) drawer.close(); });
@@ -1822,7 +1942,7 @@ $('#f-age').addEventListener('change', () => {
   $('#ageMsg').textContent = bad ? 'Profiles here are adults only. Enter 18 or older.' : AGE_HELP;
 });
 function keepCurrent() {
-  if (!profile.face && !profile.name.trim()) return;
+  if (!profile.face && !profile.name.trim() && !profile.build) return;
   if (!profile.face) profile.face = 'own-' + uid();
   people[profile.face] = hers(profile);
   store.set('people', people);
@@ -1852,16 +1972,38 @@ function fillReady() {
     const mine = id === profile.face ? profile : people[id];
     const shown = mine || base;
     const note = !base ? 'Your own' : mine && changed(mine, base) ? 'With your edits' : base.note;
+    const face = FACES.of(shown, id);
     return el('button', { type: 'button', onclick() {
       const undo = snapshot(true);
       keepCurrent();
       toast(switchTo(people[id] || base), 'Undo', undo);
-    } }, FACES[id] ? el('img', { src: FACES[id], alt: '' }) : null,
+    } }, face ? el('img', { src: face, alt: '' }) : null,
     el('span', {}, `${shown.name || 'Unnamed'}${shown.age ? ', ' + shown.age : ''}`, el('span', {}, note)));
   }));
   const original = presetFor(profile.face);
   $('#resetBtn').hidden = !original || !changed(profile, original);
+  $('#removeBtn').hidden = !!original || !profile.face;
 }
+$('#newBtn').onclick = () => {
+  const undo = snapshot(true);
+  keepCurrent();
+  const id = 'own-' + uid();
+  const said = switchTo({ face: id, build: FACES.random() }, 'New character. Give her a name.');
+  if (profile.face !== id) { toast(said); return; }
+  keepCurrent(); $('#ready').open = false; $('#maker').open = true;
+  toast(said, 'Undo', undo);
+};
+$('#removeBtn').onclick = () => {
+  const id = profile.face;
+  if (!id || presetFor(id)) return;
+  const undo = snapshot(true);
+  delete people[id];
+  const next = people[PEOPLE[0].face] || PEOPLE[0];
+  if (!swapChat(id, next.face)) { people[id] = hers(profile); toast('Not enough storage to switch'); return; }
+  store.del('chat_' + id); store.set('people', people);
+  profile.face = next.face;
+  toast(switchTo(next, 'Character and her chat deleted'), 'Undo', undo);
+};
 $('#ready').addEventListener('toggle', fillReady);
 $('#resetBtn').onclick = () => {
   const original = presetFor(profile.face);
